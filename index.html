@@ -365,15 +365,21 @@
     body.light-theme header.bg-bgCard .bg-bgMain\/90, body.light-theme .bg-bgMain\/90 { background-color: #eef2f7 !important; border-color: #dde4ee !important; }
     html, body { overflow-x: hidden; }
     .mobile-app-nav { display: none; }
+    .table-label-mobile { display: none; }
     @media (max-width: 768px) {
+      body { font-size: 13px; line-height: 1.45; }
+      #appShell .font-mono-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
       #landingView, #appShell, #appShell > .flex-1, #appShell main,
       #appShell main > section, #landingView > section { min-width: 0; max-width: 100%; }
+      #scrollingTickerContent { gap: .35rem; padding-inline: .5rem; font-size: 10px; white-space: nowrap; }
+      #scrollingTickerContent .ticker-pill,
+      #scrollingTickerContent .ticker-banner { gap: .35rem; padding: .2rem .5rem; white-space: nowrap; }
       #toastBox { width: min(22rem, calc(100vw - 1.5rem)); }
       #appShell > header {
         height: auto !important;
         min-height: 0;
-        padding: .5rem .75rem;
-        gap: .5rem;
+        padding: .375rem .625rem;
+        gap: .375rem;
         flex-wrap: wrap;
       }
       #appShell > header > div:first-child { min-width: 0; gap: .5rem; }
@@ -383,19 +389,20 @@
         min-width: 0;
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: .35rem;
-        padding: .45rem .5rem;
+        gap: .25rem;
+        padding: .3rem .4rem;
       }
-      #appShell > header > div:nth-child(2) > div { min-width: 0; }
+      #appShell > header > div:nth-child(2) > div { min-width: 0; white-space: nowrap; }
       #appShell > header > div:nth-child(2) > div > div:first-child {
         overflow: hidden;
-        font-size: 9px;
+        font-size: 8px;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      #appShell > header > div:nth-child(2) > div > div:last-child { font-size: 10px; line-height: 1.2; }
       #appShell > header > div:nth-child(2) > .hidden { display: block !important; }
       #appShell > header > div:nth-child(3) { min-width: 0; gap: .35rem; margin-left: auto; }
-      #appShell > header button { min-width: 44px; min-height: 44px; justify-content: center; }
+      #appShell > header button { min-width: 40px; min-height: 40px; justify-content: center; }
       #hdrKycBadge { padding: .5rem !important; }
       #hdrKycBadge span { display: none; }
       #mainSidebar {
@@ -411,7 +418,7 @@
       #appShell > .flex-1 { width: 100%; }
       #appShell main {
         width: 100%;
-        padding: 1rem .75rem calc(5.5rem + env(safe-area-inset-bottom));
+        padding: .875rem .75rem calc(5.5rem + env(safe-area-inset-bottom));
         overflow-x: hidden;
         scrollbar-gutter: auto;
       }
@@ -451,6 +458,10 @@
       #appShell main .nx-card,
       #appShell main .bg-bgCard.border,
       #appShell main .rounded-2xl.border { max-width: 100%; }
+      #appShell main .bg-bgCard.border.rounded-2xl,
+      #appShell main .nx-card { padding: .875rem; }
+      #appShell main .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: .875rem; }
+      #appShell main .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: .75rem; }
       #appShell main .nx-head,
       #appShell main .nx-kpi-top { flex-wrap: wrap; }
       #appShell main .nx-sub,
@@ -459,8 +470,10 @@
       #appShell main h2,
       #appShell main h3 { overflow-wrap: anywhere; }
       #appShell main input:not([type="range"]), #appShell main select,
-      #appShell main textarea { min-width: 0; max-width: 100%; min-height: 44px; font-size: 16px; }
-      #appShell main button, #appShell main .nx-btn { min-height: 44px; }
+      #appShell main textarea { min-width: 0; max-width: 100%; min-height: 40px; padding-block: .45rem; font-size: 16px; }
+      #appShell main textarea { min-height: 84px; }
+      #appShell main button, #appShell main .nx-btn { min-height: 38px; }
+      #appShell main .nx-chip { min-height: 24px; padding: .15rem .45rem; font-size: 10px; }
       #appShell main .overflow-x-auto {
         min-width: 0;
         max-width: 100%;
@@ -483,11 +496,13 @@
       #appShell #sec-terminal > .grid > div:nth-child(2) {
         height: auto;
         min-height: 0;
+        padding: .75rem;
       }
       #appShell #termChart {
         width: 100%;
-        height: clamp(280px, 48vh, 380px);
+        height: clamp(280px, 40vh, 320px);
         min-height: 280px;
+        max-height: 320px;
         flex: none;
       }
       #appShell #sec-terminal > .grid > div:nth-child(3) {
@@ -499,10 +514,107 @@
         max-height: none;
         overflow: visible;
       }
-      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child { align-items: flex-start; }
-      #appShell #sec-terminal [data-tf],
-      #appShell #sec-terminal [data-exp] { padding-inline: .35rem; }
-      #appShell #sec-terminal .grid.grid-cols-5 { gap: .25rem; }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child {
+        align-items: center;
+        gap: .4rem;
+        padding-bottom: .5rem;
+      }
+      #appShell #sec-terminal #chartSymbolTitle { font-size: 13px; line-height: 1.2; }
+      #appShell #sec-terminal #chartLivePrice { font-size: 16px; line-height: 1.2; }
+      #appShell #sec-terminal #chartLivePct { font-size: 10px; }
+      #appShell #sec-terminal #chartCatBadge,
+      #appShell #sec-terminal #chartSessionBadge,
+      #appShell #sec-terminal #chartSourceBadge { padding: .15rem .35rem; font-size: 9px; }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child > div:nth-child(2) {
+        gap: .15rem;
+        padding: .15rem;
+      }
+      #appShell #sec-terminal [data-tf] {
+        min-height: 30px;
+        padding: .2rem .35rem;
+        font-size: 10px;
+        line-height: 1.1;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child > div:nth-child(3) { gap: .25rem; }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child > div:nth-child(3) button {
+        min-height: 30px;
+        padding: .25rem .45rem;
+        font-size: 10px;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child > div:first-child > div {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .35rem;
+        width: 100%;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child > div:first-child > div > div:first-child { min-width: 0; }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child > div:first-child > div > div:last-child {
+        flex-shrink: 0;
+        gap: .2rem;
+        margin-top: 0;
+      }
+      #appShell #sec-terminal #chartSettingsPanel { top: 5rem; right: .5rem; width: min(17rem, calc(100% - 1rem)); }
+      #appShell #sec-terminal > .grid > div:nth-child(3) { padding: .75rem; gap: .65rem; }
+      #appShell #sec-terminal > .grid > div:nth-child(3) > div:first-child > :not([hidden]) ~ :not([hidden]) { margin-top: .5rem; }
+      #appShell #sec-terminal > .grid > div:nth-child(3) > div:first-child > div:first-child {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .35rem;
+        padding-bottom: .45rem;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(3) > div:first-child > div:first-child > span { font-size: 11px; white-space: nowrap; }
+      #execModeLotBtn, #execModeAmtBtn {
+        min-height: 30px !important;
+        padding: .2rem .35rem !important;
+        font-size: 9px !important;
+        line-height: 1.1;
+        white-space: nowrap;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(3) [data-exp] {
+        min-height: 32px;
+        padding: .25rem .1rem;
+        font-size: 10px;
+        line-height: 1.1;
+        white-space: nowrap;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(3) > div:first-child > div:nth-child(2) > .grid.grid-cols-5 {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: .2rem;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(3) input:not([type="range"]) {
+        min-height: 38px;
+        padding: .4rem .55rem;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(3) input[type="range"] { min-height: 28px; }
+      #appShell #sec-terminal > .grid > div:nth-child(3) .grid.grid-cols-4 button,
+      #appShell #sec-terminal > .grid > div:nth-child(3) .grid.grid-cols-2 button { min-height: 32px; padding-block: .3rem; }
+      #appShell #sec-terminal > .grid > div:nth-child(3) > .grid.grid-cols-2 button { min-height: 40px; }
+      #appShell #sec-terminal > .bg-bgCard.space-y-3 > div:first-child { align-items: center; flex-direction: row; gap: .5rem; }
+      #appShell #sec-terminal > .bg-bgCard.space-y-3 > div:first-child > div:last-child { font-size: 10px; white-space: nowrap; }
+      #appShell #sec-terminal > .bg-bgCard.space-y-3 .overflow-x-auto { border-radius: .6rem; }
+      #appShell #sec-terminal > .bg-bgCard.space-y-3 .overflow-x-auto th {
+        padding: .5rem .4rem;
+        font-size: 10px;
+        white-space: nowrap;
+      }
+      #appShell #sec-terminal > .bg-bgCard.space-y-3 .overflow-x-auto td { padding: .5rem .4rem; font-size: 10px; }
+      #appShell #sec-terminal > .bg-bgCard.space-y-3 .overflow-x-auto .table-label-mobile { display: inline; }
+      #appShell #sec-terminal > .bg-bgCard.space-y-3 .overflow-x-auto .table-label-desktop { display: none; }
+      #appShell #sec-profile #payoutFormPanel > .grid.grid-cols-2 { grid-template-columns: minmax(0, 1fr); }
+      #appShell #sec-profile #payoutFormPanel input,
+      #appShell #sec-profile #payoutFormPanel select { width: 100%; }
+      #appShell #sec-profile #payoutFormPanel input::placeholder { font-size: 12px; }
+      #appShell #sec-profile .profile-field-card { min-width: 0; }
+      #appShell #sec-profile .profile-field-card label { font-size: 11px; line-height: 1.35; }
+      #appShell #sec-profile input,
+      #appShell #sec-profile select { max-width: 100%; }
+      #appShell #sec-profile .nx-card,
+      #appShell #sec-profile .bg-bgCard.border.rounded-2xl,
+      #appShell #sec-deposit-methods .bg-bgCard.border.rounded-2xl,
+      #appShell #sec-deposit-gateway .bg-bgCard.border.rounded-2xl,
+      #appShell #sec-withdraw-request .bg-bgCard.border.rounded-2xl { padding: .875rem; }
       #appShell #sec-sup-chat #supportChatMessages {
         height: clamp(240px, 38vh, 340px);
         padding-inline: .75rem;
@@ -515,8 +627,8 @@
         width: auto;
         max-width: calc(100vw - 1.5rem);
       }
-      #authModal { align-items: flex-start; overflow-y: auto; padding: max(1rem, env(safe-area-inset-top)) .75rem max(1rem, env(safe-area-inset-bottom)); }
-      #authModal > div { width: 100%; max-width: 28rem; max-height: calc(100dvh - 2rem); overflow-y: auto; }
+      #authModal { align-items: flex-start; overflow-y: auto; padding: max(.75rem, env(safe-area-inset-top)) .625rem max(.75rem, env(safe-area-inset-bottom)); }
+      #authModal > div { width: 100%; max-width: 28rem; max-height: calc(100dvh - 1.5rem); overflow-y: auto; padding: .875rem; }
       #toastBox { top: calc(3.25rem + env(safe-area-inset-top)); right: .75rem; }
       #landingView > header > div { gap: .5rem; }
       #landingView > header > div > a { gap: .5rem; }
@@ -539,14 +651,33 @@
       #appShell #sec-settings .flex.items-center.justify-between { align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
       #appShell #sec-settings .flex.items-center.justify-between > div:first-child { min-width: 0; }
       #appShell #sec-terminal > .grid > div:nth-child(2) { padding: .75rem; }
-      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child { flex-direction: column; }
-      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child > div { width: 100%; flex-wrap: wrap; }
-      #appShell #sec-terminal [data-tf] { flex: 1 1 2.5rem; min-height: 44px; }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child {
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child > div:first-child {
+        width: 100%;
+        flex: 1 1 100%;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child > div:nth-child(2) {
+        width: auto;
+        flex: 1 1 auto;
+        flex-wrap: nowrap;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child > div:nth-child(3) {
+        width: auto;
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
+      }
+      #appShell #sec-terminal [data-tf] {
+        flex: 0 1 auto;
+        min-width: 0;
+        min-height: 30px;
+        padding-inline: .25rem;
+      }
       #appShell #sec-terminal > .grid > div:nth-child(3) { padding: .75rem; }
       #appShell #sec-terminal .grid.grid-cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       #appShell #sec-terminal .grid.grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      #appShell #sec-terminal > .bg-bgCard.space-y-3 > div:first-child { align-items: flex-start; flex-direction: column; }
-      #appShell #sec-terminal > .bg-bgCard.space-y-3 > div:first-child > div:last-child { font-size: 11px; }
       #appShell #sec-profile .bg-bgCard,
       #appShell #sec-settings .bg-bgCard,
       #appShell #sec-sup-chat .nx-card,
@@ -555,6 +686,16 @@
       #appShell #sec-sup-legal .nx-head { align-items: flex-start; flex-wrap: wrap; }
       #appShell #sec-sup-chat .nx-bubble { max-width: 94%; overflow-wrap: anywhere; }
       #appShell #sec-sup-chat > .grid > .nx-card:first-child > .flex.items-center.gap-2 { flex-wrap: wrap; }
+    }
+    @media (max-width: 360px) {
+      #appShell > header > div:first-child { gap: .25rem; }
+      #appShell > header > div:nth-child(3) { gap: .2rem; }
+      #appShell > header > div:nth-child(3) > button {
+        min-width: 36px;
+        min-height: 36px;
+        padding: .25rem !important;
+      }
+      #hdrKycBadge { width: 36px; height: 36px; }
     }
   </style>
 </head>
@@ -1073,13 +1214,13 @@
               <table class="w-full text-left text-xs">
                 <thead class="text-textSecondary border-b border-borderSubtle">
                   <tr>
-                    <th class="py-2.5 font-medium">Instrument</th>
-                    <th class="py-2.5 font-medium">Side / Lots</th>
-                    <th class="py-2.5 font-medium text-right">Entry Price</th>
-                    <th class="py-2.5 font-medium text-right">Live Price</th>
-                    <th class="py-2.5 font-medium text-right">Timer</th>
-                    <th class="py-2.5 font-medium text-right">Floating P&L</th>
-                    <th class="py-2.5 font-medium text-right">Action</th>
+                    <th class="py-2.5 font-medium"><span class="table-label-desktop">Instrument</span><span class="table-label-mobile">Market</span></th>
+                    <th class="py-2.5 font-medium"><span class="table-label-desktop">Side / Lots</span><span class="table-label-mobile">Side/Lot</span></th>
+                    <th class="py-2.5 font-medium text-right"><span class="table-label-desktop">Entry Price</span><span class="table-label-mobile">Entry</span></th>
+                    <th class="py-2.5 font-medium text-right"><span class="table-label-desktop">Live Price</span><span class="table-label-mobile">Mark</span></th>
+                    <th class="py-2.5 font-medium text-right"><span class="table-label-desktop">Timer</span><span class="table-label-mobile">Time</span></th>
+                    <th class="py-2.5 font-medium text-right"><span class="table-label-desktop">Floating P&amp;L</span><span class="table-label-mobile">P&amp;L</span></th>
+                    <th class="py-2.5 font-medium text-right"><span class="table-label-desktop">Action</span><span class="table-label-mobile">Close</span></th>
                   </tr>
                 </thead>
                 <tbody id="activeTradesBody" class="divide-y divide-borderSubtle/50"></tbody>
