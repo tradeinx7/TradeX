@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#07131b" />
+  <title>TradeX | Operations Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { color-scheme: dark; --admin-bg: #07131b; --admin-card: #0d1d27; --admin-line: #1b3541; --admin-ink: #e8f2f6; --admin-dim: #91aab5; --admin-blue: #62b8ff; --admin-mint: #45dfc2; }
+    * { box-sizing: border-box; }
+    .hidden { display: none !important; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(900px 500px at 85% -10%, rgba(98,184,255,.11), transparent 62%), var(--admin-bg); color: var(--admin-ink); font-family: Inter, Manrope, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .admin-wrap { width: min(1500px, 100%); margin: 0 auto; padding: 28px clamp(14px, 3vw, 36px) 40px; }
+    .admin-panel { background: linear-gradient(145deg, rgba(13,29,39,.96), rgba(7,19,27,.94)); border: 1px solid rgba(98,184,255,.14); border-radius: 20px; box-shadow: 0 24px 70px rgba(0,0,0,.24); }
+    .admin-input { width: 100%; min-width: 0; border: 1px solid #26404d; border-radius: 11px; background: #07131b; color: #e8f2f6; padding: 10px 12px; font-size: 13px; outline: none; }
+    .admin-input:focus { border-color: rgba(98,184,255,.72); box-shadow: 0 0 0 3px rgba(98,184,255,.12); }
+    .admin-input::placeholder { color: #647d89; }
+    .admin-btn { min-height: 38px; border: 1px solid #29414d; border-radius: 10px; padding: 8px 12px; background: #142936; color: #d7e8ef; font-size: 12px; font-weight: 650; transition: .18s ease; }
+    .admin-btn:hover { border-color: #62b8ff; color: white; }
+    .admin-btn-primary { background: #62b8ff; border-color: #62b8ff; color: #07131b; }
+    .admin-btn-primary:hover { background: #91d0ff; color: #07131b; }
+    .admin-label { display: block; margin: 0 0 6px; color: #a7bdc7; font-size: 11px; font-weight: 650; letter-spacing: .04em; }
+    .admin-nav { display: flex; gap: 7px; overflow-x: auto; padding: 5px 0 14px; }
+    .admin-nav .atab-btn { white-space: nowrap; border: 1px solid transparent; }
+    .admin-stat { min-height: 112px; background: linear-gradient(145deg, rgba(20,41,54,.85), rgba(7,19,27,.8)); border: 1px solid rgba(98,184,255,.14); border-radius: 15px; padding: 16px; }
+    .admin-stat-value { margin-top: 12px; color: #f3f8fa; font: 600 26px/1.1 "JetBrains Mono", ui-monospace, monospace; }
+    .admin-section-title { color: #eef7fa; font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
+    .admin-section-copy { color: #90a9b5; font-size: 12px; line-height: 1.65; }
+    .admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+    .admin-list { display: grid; gap: 10px; }
+    #adminToastBox { position: fixed; top: 16px; right: 16px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); pointer-events: none; }
+    #adminToastBox > div { pointer-events: auto; }
+    @media (max-width: 640px) {
+      .admin-wrap { padding: 14px 12px 28px; }
+      .admin-panel { border-radius: 15px; }
+      .admin-form-grid { grid-template-columns: minmax(0, 1fr); }
+      .admin-stat { min-height: 98px; padding: 13px; }
+      .admin-stat-value { font-size: 22px; }
+    }
+  </style>
+</head>
+<body>
+<script>
+  let adminState = { clients: [], activeTrades: [], tradeHistory: [], deposits: [], withdrawals: [], wallets: [], indianBanks: [], assets: [], chat: [], tickets: [], suggestions: [], feedbacks: [], newsFeed: [], notificationBar: '' };
+  let adminWs = null, adminWsReconnectTimer = null, adminWsReconnectAttempts = 0;
+  let editingNewsId = '';
+  let sessionExpiredHandling = false;
+  let adminAuthed = sessionStorage.getItem('TRADEX_ADMIN_AUTH') === '1' && !!sessionStorage.getItem('TRADEX_ADMIN_TOKEN');
+
+  function formatIST(value) {
+    if (value === null || value === undefined || value === '') return '';
+    const d = value instanceof Date ? value : new Date(value);
+    if (isNaN(d.getTime())) return String(value);
+    return d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) + ' IST';
+  }
+  function esc(v) { return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function formatMultiline(v) { return esc(v ?? '').replace(/\r?\n/g, '<br/>'); }
+  function maskAdminValue(value) {
+    const text = String(value || '');
+    return text.length <= 4 ? '••••' : `${'•'.repeat(Math.min(12, text.length - 4))}${text.slice(-4)}`;
+  }
+
+  const _origFetch = window.fetch.bind(window);
+  window.fetch = async (url, opts) => {
+    opts = opts || {};
+    const token = sessionStorage.getItem('TRADEX_ADMIN_TOKEN');
+    const requestUrl = url instanceof Request ? url.url : url instanceof URL ? url.href : String(url || '');
+    let parsedUrl;
+    try { parsedUrl = new URL(requestUrl, window.location.href); } catch (_e) { parsedUrl = null; }
+    const isApi = !!parsedUrl && parsedUrl.origin === window.location.origin && parsedUrl.pathname.startsWith('/api/');
+    const isProtectedUpload = !!parsedUrl && parsedUrl.origin === window.location.origin && parsedUrl.pathname.startsWith('/uploads/');
+    if (token && (isApi || isProtectedUpload)) {
+      const headers = new Headers(url instanceof Request ? url.headers : undefined);
+      new Headers(opts.headers || {}).forEach((value, key) => headers.set(key, value));
+      if (!headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + token);
+      opts = { ...opts, headers };
+    }
+    const res = await _origFetch(url, opts);
+    if (isApi && res.status === 401 && token && !parsedUrl.pathname.startsWith('/api/auth/') && parsedUrl.pathname !== '/api/admin/login' && adminAuthed && !sessionExpiredHandling) {
+      sessionExpiredHandling = true;
+      setTimeout(() => {
+        try {
+          if (adminAuthed) {
+            showAdminToast('Session expired. Please sign in again.', 'error');
+            logoutAdmin();
+          }
+        } finally {
+          sessionExpiredHandling = false;
+        }
+      }, 0);
+    }
+    return res;
+  };
+
+  function showAdminToast(msg, type = 'info') {
+    const box = document.getElementById('adminToastBox');
+    if (!box) return;
+    const el = document.createElement('div');
+    const cls = type === 'error' ? 'bg-[#1b1215] border-rose-500/40 text-rose-400' : type === 'success' ? 'bg-[#0d1a15] border-[#45dfc2]/40 text-[#45dfc2]' : 'bg-[#0d1d27] border-[#62b8ff]/40 text-[#b6e2ff]';
+    el.className = `px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl ${cls}`;
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => el.remove(), 3500);
+  }
+
+  function setAdminConnectionStatus(label, connected) {
+    const el = document.getElementById('adminConnectionStatus');
+    if (!el) return;
+    el.textContent = label;
+    const badge = el.parentElement;
+    if (badge) badge.className = `inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-semibold ${connected ? 'border-emerald-400/20 bg-emerald-400/5 text-emerald-300' : 'border-amber-300/20 bg-amber-300/5 text-amber-200'}`;
+  }
+
+  async function openAdminFile(event, fileUrl) {
+    event.preventDefault();
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    try {
+      const response = await fetch(fileUrl, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Document could not be opened.');
+      const fileObjectUrl = URL.createObjectURL(await response.blob());
+      if (tab) tab.location.href = fileObjectUrl;
+      else {
+        const link = document.createElement('a');
+        link.href = fileObjectUrl;
+        link.download = '';
+        link.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(fileObjectUrl), 60000);
+    } catch (error) {
+      if (tab) tab.close();
+      showAdminToast(error.message || 'Document could not be opened.', 'error');
+    }
+  }
+
+  async function sendAdminOtp() {
+    const email = document.getElementById('admEmail').value.trim().toLowerCase();
+    if (!email || !email.includes('@')) return showAdminToast('Enter valid admin email', 'error');
+    const btn = document.getElementById('admSendOtpBtn');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await _origFetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, purpose: 'Admin Console Email OTP Login' })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) return showAdminToast(data.error || 'Failed to send Email OTP', 'error');
+      const hint = document.getElementById('admOtpHint');
+      hint.classList.remove('hidden');
+      hint.textContent = data.devOtp ? `Email OTP Sent (Dev Preview: ${data.devOtp})` : `6-digit Email OTP sent to ${email}`;
+      showAdminToast('Admin Email OTP sent', 'success');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function loginAdmin() {
+    const email = document.getElementById('admEmail').value.trim().toLowerCase();
+    const password = document.getElementById('admPass').value;
+    const otp = document.getElementById('admOtp').value.trim();
+    const res = await _origFetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, otp })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok || !data.token) return showAdminToast(data.error || 'Admin login failed', 'error');
+    adminAuthed = true;
+    sessionExpiredHandling = false;
+    sessionStorage.setItem('TRADEX_ADMIN_AUTH', '1');
+    sessionStorage.setItem('TRADEX_ADMIN_TOKEN', data.token);
+    unlockAdminShell();
+  }
+
+  function logoutAdmin() {
+    adminAuthed = false;
+    sessionStorage.removeItem('TRADEX_ADMIN_AUTH');
+    sessionStorage.removeItem('TRADEX_ADMIN_TOKEN');
+    if (adminWsReconnectTimer) { clearTimeout(adminWsReconnectTimer); adminWsReconnectTimer = null; }
+    try { if (adminWs) { adminWs.onclose = null; adminWs.close(); } } catch (_e) {}
+    adminWs = null;
+    document.getElementById('adminShell')?.classList.add('hidden');
+    document.getElementById('adminLoginGate')?.classList.remove('hidden');
+  }
+
+  function unlockAdminShell() {
+    document.getElementById('adminLoginGate')?.classList.add('hidden');
+    document.getElementById('adminShell')?.classList.remove('hidden');
+    reconnectAdminWs();
+    fetchAdminState();
+  }
+
+  function switchAdminTab(tab) {
+    document.querySelectorAll('[id^="atab-"]').forEach((el) => el.classList.add('hidden'));
+    document.getElementById('atab-' + tab)?.classList.remove('hidden');
+    document.querySelectorAll('.atab-btn').forEach((b) => {
+      const active = b.getAttribute('data-atab') === tab;
+      b.className = active ? 'atab-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#62b8ff] text-[#07131b]' : 'atab-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#121821] text-slate-300 hover:text-white';
+    });
+    renderAdminUI();
+  }
+
+  async function fetchAdminState() {
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.ok && data.state) {
+        adminState = data.state;
+        renderAdminUI();
+      }
+    } catch (_e) {}
+  }
+
+  function reconnectAdminWs() {
+    if (adminWsReconnectTimer) { clearTimeout(adminWsReconnectTimer); adminWsReconnectTimer = null; }
+    adminWsReconnectAttempts = 0;
+    try { if (adminWs) { adminWs.onclose = null; adminWs.close(); } } catch (_e) {}
+    adminWs = null;
+    connectAdminWs();
+  }
+
+  function scheduleAdminWsReconnect() {
+    if (!adminAuthed || !sessionStorage.getItem('TRADEX_ADMIN_TOKEN') || adminWsReconnectTimer) return;
+    const delay = Math.min(30000, 1000 * (2 ** Math.min(adminWsReconnectAttempts, 5)));
+    adminWsReconnectAttempts += 1;
+    adminWsReconnectTimer = setTimeout(() => {
+      adminWsReconnectTimer = null;
+      connectAdminWs();
+    }, delay);
+  }
+
+  function connectAdminWs() {
+    if (adminWsReconnectTimer) { clearTimeout(adminWsReconnectTimer); adminWsReconnectTimer = null; }
+    const token = sessionStorage.getItem('TRADEX_ADMIN_TOKEN') || '';
+    if (!adminAuthed || !token) { setAdminConnectionStatus('Offline', false); return; }
+    try {
+      const host = window.location && window.location.host;
+      if (!host) return;
+      if (adminWs && (adminWs.readyState === WebSocket.OPEN || adminWs.readyState === WebSocket.CONNECTING)) return;
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      setAdminConnectionStatus('Connecting', false);
+      adminWs = new WebSocket(`${proto}//${host}/?token=${encodeURIComponent(token)}`);
+      adminWs.onopen = () => { adminWsReconnectAttempts = 0; setAdminConnectionStatus('Live sync', true); };
+      adminWs.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === 'STATE_UPDATE' && msg.state) {
+            adminState = msg.state;
+            renderAdminUI();
+          }
+        } catch (_e) {}
+      };
+      adminWs.onclose = () => {
+        adminWs = null;
+        setAdminConnectionStatus('Reconnecting', false);
+        scheduleAdminWsReconnect();
+      };
+      adminWs.onerror = () => setAdminConnectionStatus('Sync interrupted', false);
+    } catch (_e) {
+      setAdminConnectionStatus('Sync unavailable', false);
+      scheduleAdminWsReconnect();
+    }
+  }
+
+  async function clientAction(payload, okMsg) {
+    const res = await fetch('/api/admin/client-action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) return showAdminToast(data.error || 'Action failed', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    showAdminToast(okMsg || 'Updated', 'success');
+  }
+
+  async function adjustBalancePrompt(clientId) {
+    const val = prompt('Enter balance adjustment (e.g. 500 to add, -200 to deduct):');
+    if (val === null || val.trim() === '' || Number.isNaN(Number(val))) return;
+    await clientAction({ action: 'ADJUST_BALANCE', clientId, amount: Number(val) }, 'Balance updated');
+  }
+
+  async function sendClientNoticePrompt(clientId) {
+    const title = prompt('Notice Title:');
+    if (!title) return;
+    const body = prompt('Notice Message:') || '';
+    await clientAction({ action: 'SEND_NOTIFICATION', clientId, noteTitle: title, noteBody: body }, 'Notification sent');
+  }
+
+  function toggleClientProfile(clientId) { document.getElementById(`client-profile-${clientId}`)?.classList.toggle('hidden'); }
+  function toggleClientAction(clientId) { document.getElementById(`client-actions-${clientId}`)?.classList.toggle('hidden'); }
+
+  function formatAdminTime(value) {
+    if (!value) return '—';
+    const date = new Date(String(value).replace(' IST', ''));
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  async function financeAction(type, id, status) {
+    const res = await fetch('/api/admin/finance-action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, id, status }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) return showAdminToast(data.error || 'Failed', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    showAdminToast(`${type} ${status}`, 'success');
+  }
+
+  async function addAdminWallet() {
+    const asset = document.getElementById('newWltAsset').value.trim();
+    const network = document.getElementById('newWltNet').value.trim();
+    const address = document.getElementById('newWltAddr').value.trim();
+    if (!asset || !address) return showAdminToast('Asset and address required', 'error');
+    const res = await fetch('/api/admin/wallets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ADD', asset, network, address }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) return showAdminToast(data.error || 'Failed to add wallet', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    document.getElementById('newWltAsset').value = '';
+    document.getElementById('newWltNet').value = '';
+    document.getElementById('newWltAddr').value = '';
+    showAdminToast('Wallet added', 'success');
+  }
+
+  async function removeAdminWallet(id) {
+    const res = await fetch('/api/admin/wallets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'REMOVE', id }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) return showAdminToast(data.error || 'Failed to remove wallet', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    showAdminToast('Wallet removed', 'success');
+  }
+
+  async function addAdminBank() {
+    const bankName = document.getElementById('newBnkName').value.trim();
+    const accountName = document.getElementById('newBnkHolder').value.trim();
+    const accountNumber = document.getElementById('newBnkAcc').value.trim();
+    const ifsc = document.getElementById('newBnkIfsc').value.trim();
+    const upi = document.getElementById('newBnkUpi').value.trim();
+    if (!bankName || !accountNumber) return showAdminToast('Bank name and account number required', 'error');
+    const res = await fetch('/api/admin/banks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ADD', bankName, accountName, accountNumber, ifsc, upi }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) return showAdminToast(data.error || 'Failed to add bank', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    document.getElementById('newBnkName').value = '';
+    document.getElementById('newBnkHolder').value = '';
+    document.getElementById('newBnkAcc').value = '';
+    document.getElementById('newBnkIfsc').value = '';
+    document.getElementById('newBnkUpi').value = '';
+    showAdminToast('Bank channel added', 'success');
+  }
+
+  async function removeAdminBank(id) {
+    const res = await fetch('/api/admin/banks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'REMOVE', id }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) return showAdminToast(data.error || 'Failed to remove bank', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    showAdminToast('Bank removed', 'success');
+  }
+
+  async function addAdminAsset() {
+    const symbol = document.getElementById('newAstSym').value.trim().toUpperCase();
+    const category = document.getElementById('newAstCat').value;
+    const binance = document.getElementById('newAstBin').value.trim().toLowerCase();
+    const yahoo = document.getElementById('newAstYah').value.trim();
+    const dec = Number(document.getElementById('newAstDec').value || 2);
+    if (!symbol) return showAdminToast('Symbol required', 'error');
+    const res = await fetch('/api/admin/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ADD', symbol, category, binance, yahoo, dec }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) return showAdminToast(data.error || 'Failed to add asset', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    document.getElementById('newAstSym').value = '';
+    document.getElementById('newAstBin').value = '';
+    document.getElementById('newAstYah').value = '';
+    showAdminToast('Asset added', 'success');
+  }
+
+  async function removeAdminAsset(symbol) {
+    const res = await fetch('/api/admin/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'REMOVE', symbol }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) return showAdminToast(data.error || 'Failed to remove asset', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    showAdminToast('Asset removed', 'success');
+  }
+
+  async function sendAdminChatReply() {
+    const userId = document.getElementById('admChatUserSelect').value;
+    const text = document.getElementById('admChatInput').value.trim();
+    if (!userId || !text) return;
+    const fd = new FormData();
+    fd.append('userId', userId);
+    fd.append('text', text);
+    const res = await fetch('/api/support/chat', { method: 'POST', body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) return showAdminToast(data.error || 'Failed to send reply', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    document.getElementById('admChatInput').value = '';
+  }
+
+  async function updateAdminBanner() {
+    const notificationBar = document.getElementById('admBannerInput').value.trim();
+    const res = await fetch('/api/admin/news', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'BANNER', notificationBar }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) return showAdminToast(data.error || 'Banner update failed', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    showAdminToast('Banner updated', 'success');
+  }
+
+  async function publishAdminNews() {
+    const tag = document.getElementById('admNewsTag').value.trim() || 'UPDATE';
+    const title = document.getElementById('admNewsTitle').value.trim();
+    const body = document.getElementById('admNewsBody').value.trim();
+    const type = document.getElementById('admNewsType').value;
+    if (!title || !body) return showAdminToast('Title and body required', 'error');
+    const action = editingNewsId ? 'UPDATE_NEWS' : 'ADD_NEWS';
+    const res = await fetch('/api/admin/news', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, id: editingNewsId, type, tag, title, body }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) return showAdminToast(data.error || 'Could not save this item', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    cancelAdminNewsEdit();
+    showAdminToast(action === 'ADD_NEWS' ? 'Item published' : 'Item updated', 'success');
+  }
+
+  function editAdminNews(id) {
+    const item = (adminState.newsFeed || []).find((entry) => entry.id === id);
+    if (!item) return showAdminToast('News item is no longer available', 'error');
+    editingNewsId = id;
+    document.getElementById('admNewsTag').value = item.tag || '';
+    document.getElementById('admNewsTitle').value = item.title || '';
+    document.getElementById('admNewsBody').value = item.body || '';
+    document.getElementById('admNewsType').value = item.type || 'NEWS';
+    document.getElementById('admNewsSubmitBtn').textContent = 'Save Changes';
+    document.getElementById('admNewsCancelEdit').classList.remove('hidden');
+  }
+
+  function cancelAdminNewsEdit() {
+    editingNewsId = '';
+    document.getElementById('admNewsTag').value = '';
+    document.getElementById('admNewsTitle').value = '';
+    document.getElementById('admNewsBody').value = '';
+    document.getElementById('admNewsType').value = 'NEWS';
+    document.getElementById('admNewsSubmitBtn').textContent = 'Publish';
+    document.getElementById('admNewsCancelEdit').classList.add('hidden');
+  }
+
+  async function deleteAdminNews(id) {
+    if (!confirm('Remove this item from the client news feed?')) return;
+    const res = await fetch('/api/admin/news', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'DELETE_NEWS', id }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) return showAdminToast(data.error || 'Could not remove this item', 'error');
+    if (editingNewsId === id) cancelAdminNewsEdit();
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    showAdminToast('Item removed', 'success');
+  }
+
+  async function resolveTicket(ticketId) {
+    const box = document.getElementById('tkt-reply-' + ticketId);
+    const adminReply = (box?.value || '').trim();
+    const res = await fetch('/api/admin/news', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'RESOLVE_TICKET', ticketId, adminReply }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) return showAdminToast(data.error || 'Could not resolve the ticket', 'error');
+    if (data.state) { adminState = data.state; renderAdminUI(); } else { await fetchAdminState(); }
+    showAdminToast('Ticket resolved', 'success');
+  }
+
+  async function updateAdminPassword() {
+    const currentPass = document.getElementById('admCurPass').value;
+    const newPass = document.getElementById('admNewPass').value;
+    const res = await fetch('/api/admin/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentPass, newPass }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) return showAdminToast(data.error || 'Failed', 'error');
+    document.getElementById('admCurPass').value = '';
+    document.getElementById('admNewPass').value = '';
+    showAdminToast(data.message || 'Password updated', 'success');
+  }
+
+  function renderAdminUI() {
+    const clients = adminState.clients || [];
+    const activeTrades = adminState.activeTrades || [];
+    const deposits = adminState.deposits || [];
+    const withdrawals = adminState.withdrawals || [];
+
+    const setStat = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+    setStat('admStatClients', clients.length);
+    setStat('admStatActiveTrades', activeTrades.length);
+    setStat('admStatPendingDep', deposits.filter((d) => d.status === 'PENDING').length);
+    setStat('admStatPendingWd', withdrawals.filter((w) => w.status === 'PENDING').length);
+
+    const q = (document.getElementById('admClientSearch')?.value || '').trim().toLowerCase();
+    const kycFilter = document.getElementById('admKycFilter')?.value || 'ALL';
+    const freezeFilter = document.getElementById('admFreezeFilter')?.value || 'ALL';
+    const filteredClients = clients.filter((c) => {
+      const matchesQuery = !q || `${c.name} ${c.email} ${c.uid || ''}`.toLowerCase().includes(q);
+      const matchesKyc = kycFilter === 'ALL' || (c.kyc || 'UNVERIFIED') === kycFilter;
+      const matchesFreeze = freezeFilter === 'ALL' || (freezeFilter === 'FROZEN' ? !!c.frozen : !c.frozen);
+      return matchesQuery && matchesKyc && matchesFreeze;
+    });
+
+    const cBox = document.getElementById('admClientsList');
+    if (cBox) {
+      cBox.innerHTML = filteredClients.length ? filteredClients.map((c) => {
+        const docs = c.kycDocs || {};
+        const pms = c.payoutMethods || [];
+        const clientTrades = (adminState.tradeHistory || []).filter((t) => t.userId === c.id);
+        const clientDeps = deposits.filter((d) => d.userId === c.id);
+        const clientWds = withdrawals.filter((w) => w.userId === c.id);
+        const balanceAudit = c.balanceAudit || [];
+        const financeHist = [
+          ...clientDeps.map((d) => ({ type: 'Deposit', amount: d.amount, status: d.status, time: d.createdAt || d.time || '' })),
+          ...clientWds.map((w) => ({ type: 'Withdrawal', amount: w.amount, status: w.status, time: w.createdAt || w.time || '' }))
+        ].slice(0, 8);
+        return `<div class="rounded-2xl bg-[#0d1d27] border border-[#1b3541] overflow-hidden">
+          <div class="p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-sm font-bold text-white">${esc(c.name)} <span class="text-xs font-mono-num text-[#a9dcff]">(${esc(c.uid || '')})</span></div>
+              <div class="mt-1 flex flex-wrap gap-2 text-[11px] text-slate-400"><span>KYC ${esc(c.kyc || 'UNVERIFIED')}</span><span>•</span><span class="${c.frozen ? 'text-rose-400' : 'text-[#45dfc2]'}">${c.frozen ? 'Frozen' : 'Active'}</span><span>•</span><span class="font-mono-num text-white">$${Number(c.balance || 0).toFixed(2)} balance</span></div>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="toggleClientProfile('${esc(c.id)}')" class="px-3 py-1.5 rounded-lg border border-[#252d3a] text-xs text-[#a9dcff] hover:bg-[#62b8ff] hover:text-[#07131b]">Profile View</button>
+              <button type="button" onclick="toggleClientAction('${esc(c.id)}')" class="px-3 py-1.5 rounded-lg bg-[#141a23] text-xs text-slate-100">Action</button>
+            </div>
+          </div>
+          <div id="client-actions-${esc(c.id)}" class="hidden px-4 pb-4 flex flex-wrap gap-2 border-t border-[#1b3541] pt-3">
+            <button type="button" onclick="adjustBalancePrompt('${esc(c.id)}')" class="px-3 py-1.5 rounded-lg bg-[#62b8ff]/15 text-[#b6e2ff] text-xs font-semibold">Adjust Balance</button>
+            <button type="button" onclick="clientAction({ action: 'TOGGLE_FREEZE', clientId: '${esc(c.id)}' }, 'Freeze toggled')" class="px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-400 text-xs font-semibold">${c.frozen ? 'Unfreeze' : 'Freeze'}</button>
+            <button type="button" onclick="sendClientNoticePrompt('${esc(c.id)}')" class="px-3 py-1.5 rounded-lg bg-[#141a23] text-slate-200 text-xs font-semibold">Notify</button>
+            ${c.kyc !== 'VERIFIED' ? `<button type="button" onclick="clientAction({ action: 'SET_KYC', clientId: '${esc(c.id)}', kycStatus: 'VERIFIED' }, 'KYC Verified')" class="px-3 py-1.5 rounded-lg bg-[#45dfc2]/15 text-[#45dfc2] text-xs font-semibold">Approve KYC</button>` : ''}
+            ${balanceAudit.length ? `<span class="ml-auto text-[10px] text-slate-500">Last balance audit: ${esc(formatAdminTime(balanceAudit[0].time))}</span>` : ''}
+          </div>
+          <div id="client-profile-${esc(c.id)}" class="hidden border-t border-[#1b3541] p-4 space-y-4 text-xs">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div class="p-3 rounded-xl bg-[#080b0f] border border-[#141a23]"><div class="text-slate-400">Document Verification</div><div class="mt-1 flex flex-wrap gap-2">${docs.front ? `<a href="${esc(docs.front)}" onclick="openAdminFile(event, '${esc(docs.front)}')" class="text-[#a9dcff] underline">Front ID</a>` : ''}${docs.back ? `<a href="${esc(docs.back)}" onclick="openAdminFile(event, '${esc(docs.back)}')" class="text-[#a9dcff] underline">Back ID</a>` : ''}${docs.selfie ? `<a href="${esc(docs.selfie)}" onclick="openAdminFile(event, '${esc(docs.selfie)}')" class="text-[#a9dcff] underline">Selfie</a>` : ''}${!docs.front && !docs.back && !docs.selfie ? '<span class="text-slate-500">No documents</span>' : ''}</div></div>
+              <div class="p-3 rounded-xl bg-[#080b0f] border border-[#141a23]"><div class="text-slate-400">KYC Verification</div><div class="mt-1 text-white">${esc(c.kyc || 'UNVERIFIED')} · ${esc(c.kycData?.idType || '-')}</div></div>
+              <div class="p-3 rounded-xl bg-[#080b0f] border border-[#141a23]"><div class="text-slate-400">Bank Verification</div><div class="mt-1 text-white">${pms.filter((p) => p.status === 'APPROVED').length} verified / ${pms.length} submitted</div></div>
+            </div>
+            <div class="p-3 rounded-xl bg-[#080b0f] border border-[#141a23]">
+              <div class="flex flex-wrap items-center justify-between gap-2"><div class="font-semibold text-white">Payout method verification</div><span class="text-[10px] text-slate-500">Account details masked</span></div>
+              <div class="mt-2 space-y-2">${pms.length ? pms.map((pm) => `<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#1b3541] bg-[#0d1d27] p-2.5">
+                <div class="min-w-0"><div class="text-[11px] font-semibold text-white">${esc(pm.label)} · ${esc(pm.type)} <span class="ml-1 text-[10px] text-slate-400">${esc(pm.status)}</span></div><div class="mt-0.5 text-[10px] text-slate-400">${esc(pm.holderName || c.name)} · <span class="font-mono-num">${esc(maskAdminValue(pm.value))}</span></div>${pm.ownershipProofUrl ? `<a href="${esc(pm.ownershipProofUrl)}" onclick="openAdminFile(event, '${esc(pm.ownershipProofUrl)}')" class="mt-1 inline-block text-[10px] text-[#a9dcff] underline">Ownership proof</a>` : ''}</div>
+                ${pm.status === 'PENDING' ? `<div class="flex gap-1.5"><button type="button" onclick="clientAction({ action: 'VERIFY_PAYOUT', clientId: '${esc(c.id)}', payoutMethodId: '${esc(pm.id)}', pmStatus: 'APPROVED' }, 'Payout method verified')" class="px-2.5 py-1 rounded-lg bg-[#45dfc2]/15 text-[10px] font-semibold text-[#45dfc2]">Approve</button><button type="button" onclick="clientAction({ action: 'VERIFY_PAYOUT', clientId: '${esc(c.id)}', payoutMethodId: '${esc(pm.id)}', pmStatus: 'REJECTED' }, 'Payout method rejected')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-[10px] font-semibold text-rose-300">Reject</button></div>` : ''}
+              </div>`).join('') : '<div class="text-[11px] text-slate-500">No payout methods submitted.</div>'}</div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <div class="p-3 rounded-xl bg-[#080b0f]"><div class="font-semibold text-white mb-2">Trade history</div>${clientTrades.length ? clientTrades.slice(0,8).map((t) => `<div class="flex justify-between gap-2 py-1.5 border-t border-[#141a23]"><span>${esc(t.symbol)} ${esc(t.side)}</span><span class="font-mono-num ${Number(t.pnl || 0) >= 0 ? 'text-[#45dfc2]' : 'text-rose-400'}">$${Number(t.pnl || 0).toFixed(2)}</span></div>`).join('') : '<div class="text-slate-500">No trade history</div>'}</div>
+              <div class="p-3 rounded-xl bg-[#080b0f]"><div class="font-semibold text-white mb-2">Deposit / withdrawal history</div>${financeHist.length ? financeHist.map((h) => `<div class="flex justify-between gap-2 py-1.5 border-t border-[#141a23]"><span>${esc(h.type)} · ${esc(h.status)} <span class="text-[10px] text-slate-500">${esc(h.time)}</span></span><span class="font-mono-num text-white">$${Number(h.amount||0).toFixed(2)}</span></div>`).join('') : '<div class="text-slate-500">No finance history</div>'}</div>
+            </div>
+          </div>
+        </div>`;
+      }).join('') : '<div class="text-xs text-slate-400">No client accounts yet.</div>';
+    }
+
+    const dBox = document.getElementById('admDepositsList');
+    if (dBox) {
+      dBox.innerHTML = deposits.length ? deposits.map((d) => `<div class="p-3.5 rounded-xl bg-[#080b0f] border border-[#1b3541] text-xs space-y-2">
+        <div class="flex justify-between items-center">
+          <div><span class="font-bold text-white">${esc(d.id)}</span> • <span class="text-[#45dfc2] font-mono-num font-bold">$${Number(d.amount).toFixed(2)}</span></div>
+          <span class="px-2 py-0.5 rounded font-semibold ${d.status === 'APPROVED' ? 'bg-[#45dfc2]/15 text-[#45dfc2]' : d.status === 'REJECTED' ? 'bg-rose-500/15 text-rose-400' : 'bg-[#62b8ff]/15 text-[#b6e2ff]'}">${esc(d.status)}</span>
+        </div>
+        <div class="text-slate-400">${esc(d.userName)} (${esc(d.userUid || '')}) • ${esc(d.method)} • Ref: <span class="font-mono-num text-white">${esc(d.reference)}</span></div>
+        <div class="flex items-center justify-between pt-1">
+          ${d.slipUrl ? `<a href="${esc(d.slipUrl)}" onclick="openAdminFile(event, '${esc(d.slipUrl)}')" class="text-[#a9dcff] underline">View Payment Slip</a>` : '<span>No slip</span>'}
+          ${d.status === 'PENDING' ? `<div class="flex gap-2">
+            <button type="button" onclick="financeAction('DEPOSIT', '${esc(d.id)}', 'APPROVED')" class="px-3 py-1 rounded-lg bg-[#45dfc2] text-[#07131b] font-semibold">Approve</button>
+            <button type="button" onclick="financeAction('DEPOSIT', '${esc(d.id)}', 'REJECTED')" class="px-3 py-1 rounded-lg bg-rose-500 text-white font-semibold">Reject</button>
+          </div>` : ''}
+        </div>
+      </div>`).join('') : '<div class="text-xs text-slate-400">No deposit requests.</div>';
+    }
+
+    const wBox = document.getElementById('admWithdrawalsList');
+    if (wBox) {
+      wBox.innerHTML = withdrawals.length ? withdrawals.map((w) => `<div class="p-3.5 rounded-xl bg-[#080b0f] border border-[#1b3541] text-xs space-y-2">
+        <div class="flex justify-between items-center">
+          <div><span class="font-bold text-white">${esc(w.id)}</span> • <span class="text-rose-400 font-mono-num font-bold">$${Number(w.amount).toFixed(2)}</span></div>
+          <span class="px-2 py-0.5 rounded font-semibold ${w.status === 'APPROVED' ? 'bg-[#45dfc2]/15 text-[#45dfc2]' : w.status === 'REJECTED' ? 'bg-rose-500/15 text-rose-400' : 'bg-[#62b8ff]/15 text-[#b6e2ff]'}">${esc(w.status)}</span>
+        </div>
+        <div class="text-slate-400">${esc(w.userName)} (${esc(w.userUid || '')}) • ${esc(w.channel)} • <span class="font-mono-num text-white">${esc(w.destination)}</span></div>
+        ${w.status === 'PENDING' ? `<div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="financeAction('WITHDRAWAL', '${esc(w.id)}', 'APPROVED')" class="px-3 py-1 rounded-lg bg-[#45dfc2] text-[#07131b] font-semibold">Approve</button>
+          <button type="button" onclick="financeAction('WITHDRAWAL', '${esc(w.id)}', 'REJECTED')" class="px-3 py-1 rounded-lg bg-rose-500 text-white font-semibold">Reject</button>
+        </div>` : ''}
+      </div>`).join('') : '<div class="text-xs text-slate-400">No withdrawal requests.</div>';
+    }
+
+    const wltBox = document.getElementById('admWalletsList');
+    if (wltBox) {
+      wltBox.innerHTML = (adminState.wallets || []).map((w) => `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#080b0f] border border-[#1b3541] text-xs">
+        <div class="min-w-0"><div class="font-semibold text-[#a9dcff]">${esc(w.asset)} (${esc(w.network)})</div><div class="font-mono-num text-slate-300 truncate">${esc(w.address)}</div></div>
+        <button type="button" onclick="removeAdminWallet('${esc(w.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-400 font-semibold shrink-0">Remove</button>
+      </div>`).join('');
+    }
+
+    const bnkBox = document.getElementById('admBanksList');
+    if (bnkBox) {
+      bnkBox.innerHTML = (adminState.indianBanks || []).map((b) => `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#080b0f] border border-[#1b3541] text-xs">
+        <div><div class="font-semibold text-[#45dfc2]">${esc(b.bankName)} — ${esc(b.accountName)}</div><div class="font-mono-num text-slate-300">A/C: ${esc(b.accountNumber)} | IFSC: ${esc(b.ifsc)} | UPI: ${esc(b.upi)}</div></div>
+        <button type="button" onclick="removeAdminBank('${esc(b.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-400 font-semibold shrink-0">Remove</button>
+      </div>`).join('');
+    }
+
+    const astBox = document.getElementById('admAssetsList');
+    if (astBox) {
+      astBox.innerHTML = (adminState.assets || []).map((a) => `<div class="flex items-center justify-between p-2.5 rounded-xl bg-[#080b0f] border border-[#1b3541] text-xs">
+        <div><span class="font-bold text-white">${esc(a.symbol)}</span> <span class="text-[10px] text-slate-400">${esc(a.category)}</span><div class="font-mono-num text-[#b6e2ff]">${Number(a.price || 0) > 0 ? Number(a.price).toFixed(a.dec || 2) : 'Live Feed'}</div></div>
+        <button type="button" onclick="removeAdminAsset('${esc(a.symbol)}')" class="px-2 py-1 rounded-lg bg-rose-500/15 text-rose-400 text-[11px]">Del</button>
+      </div>`).join('');
+    }
+
+    const chatSel = document.getElementById('admChatUserSelect');
+    if (chatSel) {
+      const prevSel = chatSel.value;
+      chatSel.innerHTML = clients.length ? clients.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.uid || c.email)})</option>`).join('') : '<option value="">No clients</option>';
+      if (prevSel && clients.some((c) => c.id === prevSel)) chatSel.value = prevSel;
+    }
+
+    const activeChatUid = chatSel?.value || '';
+    const admChatBox = document.getElementById('admChatBox');
+    if (admChatBox) {
+      const msgs = (adminState.chat || []).filter((m) => m.userId === activeChatUid);
+      admChatBox.innerHTML = msgs.length ? msgs.map((m) => `<div class="flex flex-col ${m.sender === 'agent' ? 'items-end' : 'items-start'}">
+        <div class="max-w-[80%] px-3 py-2 rounded-xl text-xs leading-relaxed ${m.sender === 'agent' ? 'bg-[#62b8ff] text-[#07131b] font-medium' : 'bg-[#121821] text-white'}">${formatMultiline(m.text || '')}${m.attachmentUrl ? `<div><a href="${esc(m.attachmentUrl)}" onclick="openAdminFile(event, '${esc(m.attachmentUrl)}')" class="underline text-[11px]">Attachment</a></div>` : ''}</div>
+        <span class="text-[10px] text-slate-500 mt-0.5">${esc(m.userName || '')} • ${esc(formatIST(m.time))}</span>
+      </div>`).join('') : '<div class="text-xs text-slate-500">No messages for this client.</div>';
+      admChatBox.scrollTop = admChatBox.scrollHeight;
+    }
+
+    const banInp = document.getElementById('admBannerInput');
+    if (banInp && document.activeElement !== banInp) banInp.value = adminState.notificationBar || '';
+
+    const newsItems = adminState.newsFeed || [];
+    const newsList = document.getElementById('admNewsList');
+    const newsCount = document.getElementById('admNewsCount');
+    if (newsCount) newsCount.textContent = `${newsItems.length} item${newsItems.length === 1 ? '' : 's'}`;
+    if (newsList) {
+      newsList.innerHTML = newsItems.length ? newsItems.map((item) => `<article class="p-3.5 rounded-xl bg-[#080b0f] border border-[#1b3541] space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2"><span class="px-2 py-0.5 rounded bg-[#62b8ff]/15 text-[#b6e2ff] text-[10px] font-semibold">${esc(item.type || 'NEWS')}</span><span class="text-[10px] text-slate-500">${esc(item.tag || 'UPDATE')} · ${esc(formatIST(item.time))}</span></div>
+          <div class="flex gap-2"><button type="button" onclick="editAdminNews('${esc(item.id)}')" class="px-2.5 py-1 rounded-lg bg-[#121821] text-[#a9dcff] text-[11px] font-semibold">Edit</button><button type="button" onclick="deleteAdminNews('${esc(item.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 text-[11px] font-semibold">Delete</button></div>
+        </div>
+        <h3 class="text-sm font-semibold text-white">${esc(item.title)}</h3>
+        <p class="text-xs text-slate-400 leading-relaxed">${formatMultiline(item.body)}</p>
+      </article>`).join('') : '<div class="col-span-full text-xs text-slate-400 py-4">No published items yet.</div>';
+    }
+
+    const tktBox = document.getElementById('admTicketsList');
+    if (tktBox) {
+      const tkts = adminState.tickets || [];
+      const openCount = tkts.filter((t) => t.status !== 'RESOLVED').length;
+      tktBox.innerHTML = tkts.length ? `<div class="flex items-center justify-between text-[11px] text-slate-400 px-1"><span>${tkts.length} total</span><span>${openCount} open</span></div>` + tkts.map((t) => `<div class="p-3 rounded-xl bg-[#080b0f] border border-[#1b3541] text-xs space-y-1.5">
+        <div class="flex justify-between items-center"><span class="font-bold text-white">${esc(t.id)} • ${esc(t.subject)}</span><span class="px-2 py-0.5 rounded font-semibold ${t.status === 'RESOLVED' ? 'bg-[#45dfc2]/15 text-[#45dfc2]' : 'bg-[#62b8ff]/15 text-[#b6e2ff]'}">${esc(t.status)}</span></div>
+        <div class="text-slate-400">${esc(t.userName)} (${esc(t.category)}) — ${formatMultiline(t.description)}</div>
+        ${t.status !== 'RESOLVED' ? `<div class="flex gap-2 pt-1">
+          <input id="tkt-reply-${esc(t.id)}" type="text" placeholder="Reply to client (optional)" class="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0d1d27] border border-[#252d3a] text-[11px] text-white" />
+          <button type="button" onclick="resolveTicket('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg bg-[#45dfc2] text-[#07131b] font-semibold text-[11px]">Resolve</button>
+        </div>` : `<div class="text-[#45dfc2] text-[11px]">Reply: ${formatMultiline(t.adminReply || 'No reply note')}</div>`}
+      </div>`).join('') : '<div class="text-xs text-slate-400">No support tickets.</div>';
+    }
+
+    const fbBox = document.getElementById('admFeedbackList');
+    if (fbBox) {
+      const sugg = adminState.suggestions || [];
+      const fbs = adminState.feedbacks || [];
+      const items = [
+        ...sugg.map((s) => `<div class="p-2.5 rounded-xl bg-[#080b0f] border border-[#1b3541] text-xs text-slate-300 leading-relaxed"><div class="flex items-center justify-between mb-1"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#62b8ff]/15 text-[#b6e2ff]">SUGGESTION</span><span class="text-[10px] text-slate-500">${esc(s.userName || '')} · ${esc(formatIST(s.createdAt))}</span></div><div class="font-semibold text-white">${esc(s.title)}</div><div class="text-slate-400">${formatMultiline(s.body)}</div></div>`),
+        ...fbs.map((f) => `<div class="p-2.5 rounded-xl bg-[#080b0f] border border-[#1b3541] text-xs text-slate-300 leading-relaxed"><div class="flex items-center justify-between mb-1"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#45dfc2]/15 text-[#45dfc2]">FEEDBACK ${Number(f.rating) || 0}/5</span><span class="text-[10px] text-slate-500">${esc(f.userName || '')} · ${esc(formatIST(f.createdAt))}</span></div><div class="text-slate-400">${formatMultiline(f.body)}</div></div>`)
+      ];
+      fbBox.innerHTML = items.length ? `<div class="flex items-center justify-between text-[11px] text-slate-400 px-1"><span>${sugg.length} suggestion(s)</span><span>${fbs.length} feedback</span></div>` + items.join('') : '<div class="text-xs text-slate-400">No suggestions or feedback yet.</div>';
+    }
+  }
+
+  async function verifyAdminSessionOnLoad() {
+    const gate = document.getElementById('adminLoginGate');
+    const token = sessionStorage.getItem('TRADEX_ADMIN_TOKEN');
+    if (!adminAuthed || !token) { if (adminAuthed) logoutAdmin(); return; }
+    if (gate) gate.classList.add('hidden');
+    try {
+      const res = await _origFetch('/api/admin/session', { cache: 'no-store', headers: { Authorization: 'Bearer ' + token } });
+      if (res.ok) { unlockAdminShell(); return; }
+      logoutAdmin();
+      showAdminToast(res.status === 401 ? 'Session expired. Please sign in again.' : 'Could not verify admin session. Please sign in.', 'error');
+    } catch (_e) {
+      logoutAdmin();
+      showAdminToast('Could not reach the server to verify your session.', 'error');
+    }
+  }
+  verifyAdminSessionOnLoad();
+</script>
+<div id="adminToastBox" aria-live="polite"></div>
+
+<div id="adminLoginGate" class="admin-wrap flex min-h-screen items-center justify-center">
+  <section class="admin-panel w-full max-w-md p-6 sm:p-8">
+    <div class="flex items-center gap-3">
+      <div class="grid h-11 w-11 place-items-center rounded-xl border border-sky-300/25 bg-sky-300/10 text-lg font-bold text-sky-200">TX</div>
+      <div><p class="m-0 text-[10px] font-bold uppercase tracking-[.18em] text-sky-300">TradeX Operations</p><h1 class="mt-1 text-xl font-bold tracking-tight text-white">Admin sign in</h1></div>
+    </div>
+    <p class="admin-section-copy mt-4">Verify your admin account with your password and the one-time code sent to your registered email.</p>
+    <form class="mt-6 space-y-4" onsubmit="event.preventDefault(); loginAdmin();">
+      <div><label class="admin-label" for="admEmail">Admin email</label><input id="admEmail" class="admin-input" type="email" autocomplete="username" required placeholder="admin@example.com" /></div>
+      <div><label class="admin-label" for="admPass">Password</label><input id="admPass" class="admin-input" type="password" autocomplete="current-password" required /></div>
+      <div>
+        <label class="admin-label" for="admOtp">Email one-time code</label>
+        <div class="flex gap-2"><input id="admOtp" class="admin-input min-w-0 font-mono tracking-[.25em]" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required /><button id="admSendOtpBtn" class="admin-btn shrink-0" type="button" onclick="sendAdminOtp()">Send code</button></div>
+        <p id="admOtpHint" class="hidden mt-2 text-[11px] leading-relaxed text-emerald-300"></p>
+      </div>
+      <button class="admin-btn admin-btn-primary w-full" type="submit">Authenticate securely</button>
+    </form>
+    <p class="mt-5 border-t border-slate-700/70 pt-4 text-[10px] leading-relaxed text-slate-500">Authorized staff only. Sessions are verified with the TradeX server before console access.</p>
+  </section>
+</div>
+
+<div id="adminShell" class="hidden admin-wrap">
+  <header class="admin-panel flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6">
+    <div class="flex items-center gap-3">
+      <div class="grid h-10 w-10 place-items-center rounded-xl border border-sky-300/25 bg-sky-300/10 font-bold text-sky-200">TX</div>
+      <div><div class="text-[10px] font-bold uppercase tracking-[.18em] text-sky-300">TradeX Operations</div><h1 class="mt-0.5 text-lg font-bold tracking-tight text-white">Control room</h1></div>
+    </div>
+    <div class="flex items-center gap-3">
+      <span class="inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-3 py-1.5 text-[10px] font-semibold text-emerald-300"><span class="h-1.5 w-1.5 rounded-full bg-emerald-300"></span><span id="adminConnectionStatus">Connected</span></span>
+      <button type="button" class="admin-btn" onclick="logoutAdmin()">Sign out</button>
+    </div>
+  </header>
+
+  <nav class="admin-nav mt-5" aria-label="Admin sections">
+    <button type="button" class="atab-btn admin-btn admin-btn-primary" data-atab="overview" onclick="switchAdminTab('overview')">Overview</button>
+    <button type="button" class="atab-btn admin-btn" data-atab="clients" onclick="switchAdminTab('clients')">Clients &amp; KYC</button>
+    <button type="button" class="atab-btn admin-btn" data-atab="finance" onclick="switchAdminTab('finance')">Finance</button>
+    <button type="button" class="atab-btn admin-btn" data-atab="treasury" onclick="switchAdminTab('treasury')">Treasury &amp; markets</button>
+    <button type="button" class="atab-btn admin-btn" data-atab="support" onclick="switchAdminTab('support')">Support desk</button>
+    <button type="button" class="atab-btn admin-btn" data-atab="news" onclick="switchAdminTab('news')">Notices</button>
+    <button type="button" class="atab-btn admin-btn" data-atab="settings" onclick="switchAdminTab('settings')">Security</button>
+  </nav>
+
+  <main>
+    <section id="atab-overview" class="space-y-5">
+      <div class="mb-4"><div class="text-[10px] font-bold uppercase tracking-[.18em] text-sky-300">Operations overview</div><h2 class="mt-1 text-2xl font-bold tracking-tight text-white">Platform pulse</h2><p class="admin-section-copy mt-1">Live account, execution and treasury workload from the platform state.</p></div>
+      <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <article class="admin-stat"><div class="text-[11px] font-medium text-slate-400">Client accounts</div><div id="admStatClients" class="admin-stat-value">0</div></article>
+        <article class="admin-stat"><div class="text-[11px] font-medium text-slate-400">Active positions</div><div id="admStatActiveTrades" class="admin-stat-value">0</div></article>
+        <article class="admin-stat"><div class="text-[11px] font-medium text-slate-400">Pending deposits</div><div id="admStatPendingDep" class="admin-stat-value text-emerald-300">0</div></article>
+        <article class="admin-stat"><div class="text-[11px] font-medium text-slate-400">Pending withdrawals</div><div id="admStatPendingWd" class="admin-stat-value text-amber-200">0</div></article>
+      </div>
+      <div class="admin-panel p-5 sm:p-6">
+        <div class="admin-section-title">Operational workflow</div>
+        <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div class="rounded-xl border border-slate-700/60 bg-slate-950/30 p-4"><div class="text-xs font-semibold text-sky-200">01 · Verify</div><p class="admin-section-copy mt-2">Review client identity and payout evidence before enabling withdrawals.</p><button class="admin-btn mt-3" onclick="switchAdminTab('clients')">Open client reviews</button></div>
+          <div class="rounded-xl border border-slate-700/60 bg-slate-950/30 p-4"><div class="text-xs font-semibold text-emerald-200">02 · Reconcile</div><p class="admin-section-copy mt-2">Match deposit references and approve or return withdrawal requests.</p><button class="admin-btn mt-3" onclick="switchAdminTab('finance')">Review finance queue</button></div>
+          <div class="rounded-xl border border-slate-700/60 bg-slate-950/30 p-4"><div class="text-xs font-semibold text-violet-200">03 · Respond</div><p class="admin-section-copy mt-2">Keep customer conversations, tickets and platform notices moving.</p><button class="admin-btn mt-3" onclick="switchAdminTab('support')">Open support desk</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="atab-clients" class="hidden space-y-4">
+      <div><div class="text-[10px] font-bold uppercase tracking-[.18em] text-sky-300">Account oversight</div><h2 class="mt-1 text-2xl font-bold tracking-tight text-white">Clients &amp; verification</h2><p class="admin-section-copy mt-1">Search accounts, inspect masked profile details, and review identity and payout status.</p></div>
+      <div class="admin-panel p-4 sm:p-5">
+        <div class="grid grid-cols-1 gap-2.5 md:grid-cols-[minmax(0,1fr)_190px_190px]">
+          <input id="admClientSearch" class="admin-input" type="search" placeholder="Search name, email or client ID" oninput="renderAdminUI()" />
+          <select id="admKycFilter" class="admin-input" onchange="renderAdminUI()"><option value="ALL">All KYC states</option><option value="UNVERIFIED">Unverified</option><option value="PENDING">Pending</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option></select>
+          <select id="admFreezeFilter" class="admin-input" onchange="renderAdminUI()"><option value="ALL">All account states</option><option value="ACTIVE">Active</option><option value="FROZEN">Frozen</option></select>
+        </div>
+      </div>
+      <div id="admClientsList" class="admin-list"></div>
+    </section>
+
+    <section id="atab-finance" class="hidden space-y-4">
+      <div><div class="text-[10px] font-bold uppercase tracking-[.18em] text-emerald-300">Treasury workflow</div><h2 class="mt-1 text-2xl font-bold tracking-tight text-white">Deposit &amp; withdrawal queue</h2><p class="admin-section-copy mt-1">Reconcile transaction references and record every balance-impacting decision.</p></div>
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div class="admin-panel p-4 sm:p-5"><div class="mb-4 flex items-center justify-between"><h3 class="admin-section-title">Deposit requests</h3><span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Credit on approval</span></div><div id="admDepositsList" class="admin-list"></div></div>
+        <div class="admin-panel p-4 sm:p-5"><div class="mb-4 flex items-center justify-between"><h3 class="admin-section-title">Withdrawal requests</h3><span class="text-[10px] font-semibold uppercase tracking-wider text-amber-200">Return on rejection</span></div><div id="admWithdrawalsList" class="admin-list"></div></div>
+      </div>
+    </section>
+
+    <section id="atab-treasury" class="hidden space-y-4">
+      <div><div class="text-[10px] font-bold uppercase tracking-[.18em] text-sky-300">Configuration</div><h2 class="mt-1 text-2xl font-bold tracking-tight text-white">Treasury &amp; market channels</h2><p class="admin-section-copy mt-1">Manage client-facing payment destinations and the instrument feed catalog.</p></div>
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <section class="admin-panel p-4 sm:p-5"><h3 class="admin-section-title">Crypto wallets</h3><div class="mt-4 admin-form-grid"><div><label class="admin-label" for="newWltAsset">Asset</label><input id="newWltAsset" class="admin-input" placeholder="USDT" /></div><div><label class="admin-label" for="newWltNet">Network</label><input id="newWltNet" class="admin-input" placeholder="TRC20" /></div><div class="col-span-full"><label class="admin-label" for="newWltAddr">Wallet address</label><input id="newWltAddr" class="admin-input" placeholder="Destination address" /></div></div><button class="admin-btn admin-btn-primary mt-3 w-full" onclick="addAdminWallet()">Add wallet</button><div id="admWalletsList" class="admin-list mt-4"></div></section>
+        <section class="admin-panel p-4 sm:p-5"><h3 class="admin-section-title">Bank &amp; UPI channels</h3><div class="mt-4 admin-form-grid"><div><label class="admin-label" for="newBnkName">Bank name</label><input id="newBnkName" class="admin-input" placeholder="Bank" /></div><div><label class="admin-label" for="newBnkHolder">Account holder</label><input id="newBnkHolder" class="admin-input" placeholder="Beneficiary" /></div><div><label class="admin-label" for="newBnkAcc">Account number</label><input id="newBnkAcc" class="admin-input" placeholder="Account number" /></div><div><label class="admin-label" for="newBnkIfsc">IFSC</label><input id="newBnkIfsc" class="admin-input" placeholder="IFSC code" /></div><div class="col-span-full"><label class="admin-label" for="newBnkUpi">UPI ID</label><input id="newBnkUpi" class="admin-input" placeholder="name@bank" /></div></div><button class="admin-btn admin-btn-primary mt-3 w-full" onclick="addAdminBank()">Add bank channel</button><div id="admBanksList" class="admin-list mt-4"></div></section>
+        <section class="admin-panel p-4 sm:p-5"><h3 class="admin-section-title">Market instruments</h3><div class="mt-4 admin-form-grid"><div><label class="admin-label" for="newAstSym">Symbol</label><input id="newAstSym" class="admin-input" placeholder="BTC/USDT" /></div><div><label class="admin-label" for="newAstCat">Category</label><select id="newAstCat" class="admin-input"><option>CRYPTO</option><option>FOREX</option><option>METALS</option><option>COMMODITIES</option></select></div><div><label class="admin-label" for="newAstBin">Binance symbol</label><input id="newAstBin" class="admin-input" placeholder="btcusdt" /></div><div><label class="admin-label" for="newAstYah">Yahoo ticker</label><input id="newAstYah" class="admin-input" placeholder="BTC-USD" /></div><div class="col-span-full"><label class="admin-label" for="newAstDec">Price decimals</label><input id="newAstDec" class="admin-input" type="number" min="0" max="10" value="2" /></div></div><button class="admin-btn admin-btn-primary mt-3 w-full" onclick="addAdminAsset()">Add instrument</button><div id="admAssetsList" class="admin-list mt-4"></div></section>
+      </div>
+    </section>
+
+    <section id="atab-support" class="hidden space-y-4">
+      <div><div class="text-[10px] font-bold uppercase tracking-[.18em] text-violet-300">Client care</div><h2 class="mt-1 text-2xl font-bold tracking-tight text-white">Support desk</h2><p class="admin-section-copy mt-1">Reply to client conversations and resolve tracked support requests.</p></div>
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <section class="admin-panel flex min-h-[440px] flex-col p-4 sm:p-5"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="admin-section-title">Live conversation</h3><select id="admChatUserSelect" class="admin-input max-w-xs"></select></div><div id="admChatBox" class="mt-4 flex-1 space-y-3 overflow-y-auto rounded-xl border border-slate-700/60 bg-[#071018] p-3"></div><div class="mt-3 flex gap-2"><input id="admChatInput" class="admin-input" placeholder="Write a reply…" onkeydown="if(event.key==='Enter'){event.preventDefault();sendAdminChatReply();}" /><button class="admin-btn admin-btn-primary shrink-0" onclick="sendAdminChatReply()">Send</button></div></section>
+        <section class="admin-panel p-4 sm:p-5"><div class="mb-4"><h3 class="admin-section-title">Tracked tickets</h3><p class="admin-section-copy mt-1">Resolve with an optional written response.</p></div><div id="admTicketsList" class="admin-list max-h-[440px] overflow-y-auto pr-1"></div></section>
+      </div>
+      <section class="admin-panel p-4 sm:p-5"><div class="mb-4"><h3 class="admin-section-title">Suggestions &amp; feedback</h3><p class="admin-section-copy mt-1">Recent client-submitted product notes.</p></div><div id="admFeedbackList" class="admin-list"></div></section>
+    </section>
+
+    <section id="atab-news" class="hidden space-y-4">
+      <div><div class="text-[10px] font-bold uppercase tracking-[.18em] text-sky-300">Client communications</div><h2 class="mt-1 text-2xl font-bold tracking-tight text-white">Notices &amp; market banner</h2><p class="admin-section-copy mt-1">Publish concise updates that appear in the client terminal and landing page.</p></div>
+      <section class="admin-panel p-4 sm:p-5"><label class="admin-label" for="admBannerInput">Ticker banner</label><div class="flex flex-col gap-2 sm:flex-row"><input id="admBannerInput" class="admin-input" maxlength="240" placeholder="Short platform-wide notice" /><button class="admin-btn admin-btn-primary shrink-0" onclick="updateAdminBanner()">Update banner</button></div></section>
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)]">
+        <section class="admin-panel p-4 sm:p-5"><div class="mb-4 flex items-center justify-between gap-2"><h3 class="admin-section-title">Compose notice</h3><button id="admNewsCancelEdit" class="hidden admin-btn" onclick="cancelAdminNewsEdit()">Cancel edit</button></div><div class="space-y-3"><div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div><label class="admin-label" for="admNewsType">Type</label><select id="admNewsType" class="admin-input"><option value="NEWS">NEWS</option><option value="UPDATE">UPDATE</option><option value="NOTICE">NOTICE</option><option value="ALERT">ALERT</option></select></div><div><label class="admin-label" for="admNewsTag">Badge</label><input id="admNewsTag" class="admin-input" maxlength="40" placeholder="UPDATE" /></div></div><div><label class="admin-label" for="admNewsTitle">Title</label><input id="admNewsTitle" class="admin-input" maxlength="160" placeholder="Notice headline" /></div><div><label class="admin-label" for="admNewsBody">Message</label><textarea id="admNewsBody" class="admin-input min-h-32 resize-y" maxlength="3000" placeholder="Write the client-facing notice…"></textarea></div><button id="admNewsSubmitBtn" class="admin-btn admin-btn-primary w-full" onclick="publishAdminNews()">Publish notice</button></div></section>
+        <section class="admin-panel p-4 sm:p-5"><div class="mb-4 flex items-center justify-between"><h3 class="admin-section-title">Published notices</h3><span id="admNewsCount" class="text-[10px] font-mono text-slate-400">0 items</span></div><div id="admNewsList" class="admin-list"></div></section>
+      </div>
+    </section>
+
+    <section id="atab-settings" class="hidden space-y-4">
+      <div><div class="text-[10px] font-bold uppercase tracking-[.18em] text-rose-300">Access control</div><h2 class="mt-1 text-2xl font-bold tracking-tight text-white">Console security</h2><p class="admin-section-copy mt-1">Update the administrator password and sign out when your work is complete.</p></div>
+      <section class="admin-panel max-w-xl p-4 sm:p-5"><h3 class="admin-section-title">Change admin password</h3><div class="mt-4 space-y-3"><div><label class="admin-label" for="admCurPass">Current password</label><input id="admCurPass" class="admin-input" type="password" autocomplete="current-password" /></div><div><label class="admin-label" for="admNewPass">New password</label><input id="admNewPass" class="admin-input" type="password" autocomplete="new-password" minlength="6" /></div><button class="admin-btn admin-btn-primary w-full" onclick="updateAdminPassword()">Update password</button></div></section>
+    </section>
+  </main>
+</div>
+</body>
+</html>
