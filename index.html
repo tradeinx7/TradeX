@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <title>TradeX — Multi-Asset Trading Terminal</title>
   <meta name="description" content="TradeX — a multi-asset desk for crypto, FX, metals and energy. Streaming quotes, server-recorded execution, OTP-protected withdrawals." />
   <meta name="theme-color" content="#06080b" />
@@ -363,6 +363,199 @@
     body.light-theme #sec-sup-chat .nx-card { border-color: #dde4ee !important; }
     body.light-theme #sec-sup-chat .border-t { border-color: #e6ecf4 !important; }
     body.light-theme header.bg-bgCard .bg-bgMain\/90, body.light-theme .bg-bgMain\/90 { background-color: #eef2f7 !important; border-color: #dde4ee !important; }
+    html, body { overflow-x: hidden; }
+    .mobile-app-nav { display: none; }
+    @media (max-width: 768px) {
+      #landingView, #appShell, #appShell > .flex-1, #appShell main,
+      #appShell main > section, #landingView > section { min-width: 0; max-width: 100%; }
+      #toastBox { width: min(22rem, calc(100vw - 1.5rem)); }
+      #appShell > header {
+        height: auto !important;
+        min-height: 0;
+        padding: .5rem .75rem;
+        gap: .5rem;
+        flex-wrap: wrap;
+      }
+      #appShell > header > div:first-child { min-width: 0; gap: .5rem; }
+      #appShell > header > div:nth-child(2) {
+        order: 3;
+        flex: 1 0 100%;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .35rem;
+        padding: .45rem .5rem;
+      }
+      #appShell > header > div:nth-child(2) > div { min-width: 0; }
+      #appShell > header > div:nth-child(2) > div > div:first-child {
+        overflow: hidden;
+        font-size: 9px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #appShell > header > div:nth-child(2) > .hidden { display: block !important; }
+      #appShell > header > div:nth-child(3) { min-width: 0; gap: .35rem; margin-left: auto; }
+      #appShell > header button { min-width: 44px; min-height: 44px; justify-content: center; }
+      #hdrKycBadge { padding: .5rem !important; }
+      #hdrKycBadge span { display: none; }
+      #mainSidebar {
+        top: 36px !important;
+        bottom: 0;
+        width: min(18rem, 86vw);
+        max-width: 100%;
+        padding-top: .5rem !important;
+        padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+      }
+      #mainSidebar > div:first-child { min-width: 0; overscroll-behavior: contain; }
+      #mainSidebar button { min-height: 44px; }
+      #appShell > .flex-1 { width: 100%; }
+      #appShell main {
+        width: 100%;
+        padding: 1rem .75rem calc(5.5rem + env(safe-area-inset-bottom));
+        overflow-x: hidden;
+        scrollbar-gutter: auto;
+      }
+      .mobile-app-nav {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 50;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: .25rem;
+        padding: .35rem .5rem calc(.35rem + env(safe-area-inset-bottom));
+        border-top: 1px solid rgba(69,223,194,.18);
+        background: rgba(7,19,27,.96);
+        backdrop-filter: blur(16px);
+        box-shadow: 0 -12px 30px rgba(0,0,0,.22);
+      }
+      body.light-theme .mobile-app-nav { background: rgba(255,255,255,.97); border-top-color: #dde4ee; }
+      .mobile-app-nav .nav-btn {
+        width: auto !important;
+        min-width: 0;
+        min-height: 52px;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center;
+        justify-content: center;
+        gap: .15rem;
+        padding: .25rem .1rem;
+        border-radius: .75rem;
+        font-size: 9px;
+        line-height: 1.15;
+        white-space: nowrap;
+      }
+      .mobile-app-nav .nav-btn i { width: 18px; height: 18px; }
+      #appShell main > section { width: 100%; }
+      #appShell main .grid > *,
+      #appShell main .flex > * { min-width: 0; }
+      #appShell main .nx-card,
+      #appShell main .bg-bgCard.border,
+      #appShell main .rounded-2xl.border { max-width: 100%; }
+      #appShell main .nx-head,
+      #appShell main .nx-kpi-top { flex-wrap: wrap; }
+      #appShell main .nx-sub,
+      #appShell main p,
+      #appShell main h1,
+      #appShell main h2,
+      #appShell main h3 { overflow-wrap: anywhere; }
+      #appShell main input:not([type="range"]), #appShell main select,
+      #appShell main textarea { min-width: 0; max-width: 100%; min-height: 44px; font-size: 16px; }
+      #appShell main button, #appShell main .nx-btn { min-height: 44px; }
+      #appShell main .overflow-x-auto {
+        min-width: 0;
+        max-width: 100%;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+      }
+      #appShell main .overflow-x-auto > table {
+        display: table;
+        width: max-content;
+        min-width: 100%;
+      }
+      #appShell main table th,
+      #appShell main table td { white-space: nowrap; }
+      #appShell #sec-terminal > .grid > div:first-child {
+        height: auto;
+        min-height: 0;
+        max-height: 240px;
+      }
+      #appShell #watchlistItems { min-height: 120px; max-height: 180px; flex: none; }
+      #appShell #sec-terminal > .grid > div:nth-child(2) {
+        height: auto;
+        min-height: 0;
+      }
+      #appShell #termChart {
+        width: 100%;
+        height: clamp(280px, 48vh, 380px);
+        min-height: 280px;
+        flex: none;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(3) {
+        height: auto;
+        min-height: 0;
+        gap: 1rem;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(3) > div:first-child {
+        max-height: none;
+        overflow: visible;
+      }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child { align-items: flex-start; }
+      #appShell #sec-terminal [data-tf],
+      #appShell #sec-terminal [data-exp] { padding-inline: .35rem; }
+      #appShell #sec-terminal .grid.grid-cols-5 { gap: .25rem; }
+      #appShell #sec-sup-chat #supportChatMessages {
+        height: clamp(240px, 38vh, 340px);
+        padding-inline: .75rem;
+      }
+      #appShell #bellMenu {
+        position: fixed;
+        top: 7rem;
+        right: .75rem;
+        left: .75rem;
+        width: auto;
+        max-width: calc(100vw - 1.5rem);
+      }
+      #authModal { align-items: flex-start; overflow-y: auto; padding: max(1rem, env(safe-area-inset-top)) .75rem max(1rem, env(safe-area-inset-bottom)); }
+      #authModal > div { width: 100%; max-width: 28rem; max-height: calc(100dvh - 2rem); overflow-y: auto; }
+      #toastBox { top: calc(3.25rem + env(safe-area-inset-top)); right: .75rem; }
+      #landingView > header > div { gap: .5rem; }
+      #landingView > header > div > a { gap: .5rem; }
+      #landingView > header > div > div { gap: .35rem; }
+      #landingView > header > div > div button { min-height: 44px; padding-inline: .65rem; font-size: 11px; }
+      #landingView .landing-stats-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      #landingView .landing-stats-strip > div { padding-left: .55rem; padding-right: .55rem; }
+      #landingView #landingMatrixBody th,
+      #landingView #landingMatrixBody td { white-space: nowrap; }
+    }
+    @media (max-width: 480px) {
+      #appShell main { padding-inline: .625rem; }
+      #appShell > header { padding-inline: .625rem; }
+      #appShell #sec-profile > .grid.grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+      #appShell #sec-profile > .grid.grid-cols-2 > div { padding: .75rem; overflow-wrap: anywhere; }
+      #appShell #sec-profile > .bg-bgCard.flex { align-items: flex-start; }
+      #appShell #sec-profile > .bg-bgCard.flex > div:first-child { min-width: 0; }
+      #appShell #sec-profile #profHeaderName { overflow-wrap: anywhere; }
+      #appShell #sec-profile #profReferralLink { overflow-wrap: anywhere; word-break: break-word; }
+      #appShell #sec-settings .flex.items-center.justify-between { align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
+      #appShell #sec-settings .flex.items-center.justify-between > div:first-child { min-width: 0; }
+      #appShell #sec-terminal > .grid > div:nth-child(2) { padding: .75rem; }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child { flex-direction: column; }
+      #appShell #sec-terminal > .grid > div:nth-child(2) > .flex:first-child > div { width: 100%; flex-wrap: wrap; }
+      #appShell #sec-terminal [data-tf] { flex: 1 1 2.5rem; min-height: 44px; }
+      #appShell #sec-terminal > .grid > div:nth-child(3) { padding: .75rem; }
+      #appShell #sec-terminal .grid.grid-cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      #appShell #sec-terminal .grid.grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      #appShell #sec-terminal > .bg-bgCard.space-y-3 > div:first-child { align-items: flex-start; flex-direction: column; }
+      #appShell #sec-terminal > .bg-bgCard.space-y-3 > div:first-child > div:last-child { font-size: 11px; }
+      #appShell #sec-profile .bg-bgCard,
+      #appShell #sec-settings .bg-bgCard,
+      #appShell #sec-sup-chat .nx-card,
+      #appShell #sec-sup-legal .nx-card { padding: 1rem; }
+      #appShell #sec-profile .nx-head,
+      #appShell #sec-sup-legal .nx-head { align-items: flex-start; flex-wrap: wrap; }
+      #appShell #sec-sup-chat .nx-bubble { max-width: 94%; overflow-wrap: anywhere; }
+      #appShell #sec-sup-chat > .grid > .nx-card:first-child > .flex.items-center.gap-2 { flex-wrap: wrap; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-accentGold selection:text-black">
@@ -1302,6 +1495,13 @@
         </section>
       </main>
     </div>
+    <nav class="mobile-app-nav" aria-label="Primary mobile navigation">
+      <button type="button" class="nav-btn mobile-tab-btn w-full flex flex-col items-center justify-center gap-1 px-1 py-1.5 rounded-xl text-[10px] font-medium text-textSecondary" data-nav="dashboard" onclick="switchSection('dashboard')"><i data-lucide="layout-dashboard" class="w-4 h-4"></i><span>Home</span></button>
+      <button type="button" class="nav-btn mobile-tab-btn w-full flex flex-col items-center justify-center gap-1 px-1 py-1.5 rounded-xl text-[10px] font-normal text-textSecondary" data-nav="terminal" onclick="switchSection('terminal')"><i data-lucide="candlestick-chart" class="w-4 h-4"></i><span>Trade</span></button>
+      <button type="button" class="nav-btn mobile-tab-btn w-full flex flex-col items-center justify-center gap-1 px-1 py-1.5 rounded-xl text-[10px] font-normal text-textSecondary" data-nav="markets" onclick="switchSection('markets')"><i data-lucide="globe" class="w-4 h-4"></i><span>Markets</span></button>
+      <button type="button" class="nav-btn mobile-tab-btn w-full flex flex-col items-center justify-center gap-1 px-1 py-1.5 rounded-xl text-[10px] font-normal text-textSecondary" data-nav="history" onclick="switchSection('history')"><i data-lucide="history" class="w-4 h-4"></i><span>Ledger</span></button>
+      <button type="button" class="nav-btn mobile-tab-btn w-full flex flex-col items-center justify-center gap-1 px-1 py-1.5 rounded-xl text-[10px] font-normal text-textSecondary" data-nav="profile" onclick="switchSection('profile')"><i data-lucide="user-check" class="w-4 h-4"></i><span>Profile</span></button>
+    </nav>
   </div>
 
 <script>
@@ -1880,6 +2080,11 @@
       document.getElementById('appShell')?.classList.remove('hidden'); reconnectPlatformWebSocket(); syncStateFromRest(); loadLocalSettings(); switchSection('dashboard'); refreshUI();
     }
     function toggleMobileSidebar() { const sb = document.getElementById('mainSidebar'), bd = document.getElementById('mobileSidebarBackdrop'), open = sb.classList.contains('-translate-x-full'); sb.classList.toggle('-translate-x-full', !open); bd.classList.toggle('hidden', !open); }
+    document.getElementById('mainSidebar')?.addEventListener('click', (event) => {
+      if (!window.matchMedia('(max-width: 768px)').matches || !(event.target instanceof Element) || !event.target.closest('button.nav-btn[data-nav]')) return;
+      const sidebar = document.getElementById('mainSidebar');
+      if (sidebar && !sidebar.classList.contains('-translate-x-full')) toggleMobileSidebar();
+    });
     function toggleNavGroup(id) { document.getElementById(id)?.classList.toggle('hidden'); }
     function switchSection(sec) {
       closeBellMenu();
